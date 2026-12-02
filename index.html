@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="no">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b0f14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Usynlige bølger</title>
+<style>
+:root{--bg:#0b0f14;--panel:#141b24;--line:#243040;--ink:#e8eef5;--mute:#8a99ab;--hot:#ff3df0;--warm:#ffc531;--cool:#3ad6c5}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);display:flex;flex-direction:column}
+header{padding:14px 16px 6px}
+h1{font-size:22px;margin:0;font-weight:700;letter-spacing:-.01em}
+header p{margin:2px 0 0;color:var(--mute);font-size:14px}
+nav{display:flex;gap:6px;padding:8px 12px;overflow-x:auto}
+nav button{flex:1;min-height:44px;border:1px solid var(--line);background:var(--panel);color:var(--mute);border-radius:12px;font:inherit;font-size:15px;padding:0 10px;white-space:nowrap}
+nav button[aria-selected=true]{color:var(--bg);background:var(--ink);border-color:var(--ink);font-weight:600}
+main{flex:1;display:flex;flex-direction:column;padding:6px 12px 12px;gap:10px}
+section{display:none;flex-direction:column;gap:10px;flex:1}
+section.on{display:flex}
+.screen{position:relative;background:#000;border:1px solid var(--line);border-radius:16px;overflow:hidden;flex:1;min-height:300px}
+.screen canvas,.screen video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.screen video{opacity:0}
+.idle{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--mute);gap:12px}
+.idle b{color:var(--ink);font-size:18px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.btn{min-height:48px;border:0;border-radius:12px;background:var(--warm);color:#1a1300;font:inherit;font-weight:700;padding:0 20px}
+.btn.ghost{background:var(--panel);color:var(--ink);border:1px solid var(--line);font-weight:500}
+label.s{flex:1;display:flex;align-items:center;gap:10px;color:var(--mute);font-size:14px}
+input[type=range]{flex:1;accent-color:var(--warm);height:44px}
+.tip{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:10px 14px;font-size:14px;color:var(--mute)}
+.tip strong{color:var(--ink)}
+.big{font-size:clamp(44px,14vw,84px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.03em}
+.unit{font-size:18px;color:var(--mute);font-weight:500;margin-left:6px}
+.read{position:absolute;left:14px;top:12px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;text-shadow:0 1px 2px #000}
+.meterwrap{display:flex;flex-direction:column;gap:6px;padding:16px;background:var(--panel);border:1px solid var(--line);border-radius:16px}
+.bar{height:14px;border-radius:7px;background:#0a0e13;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--cool),var(--warm),var(--hot));transition:width .1s}
+.err{color:#ff8a8a}
+button:focus-visible,input:focus-visible{outline:3px solid var(--cool);outline-offset:2px}
+</style>
+</head>
+<body>
+<header>
+<h1>Usynlige bølger</h1>
+<p>Se infrarødt lys, lyd og magnetfelt med mobilen</p>
+</header>
+<nav role="tablist">
+<button role="tab" data-t="ir" aria-selected="true">Infrarødt</button>
+<button role="tab" data-t="lyd" aria-selected="false">Lyd</button>
+<button role="tab" data-t="mag" aria-selected="false">Magnetfelt</button>
+</nav>
+<main>
+
+<section id="ir" class="on">
+<div class="screen">
+<video id="v" playsinline muted></video>
+<canvas id="irc"></canvas>
+<div class="idle" id="iridle"><b>Pek kameraet mot en fjernkontroll</b><span>Trykk på en knapp på fjernkontrollen. Det usynlige infrarøde lyset lyser opp i rosa.</span><button class="btn" id="irstart">Start kamera</button></div>
+</div>
+<div class="row">
+<label class="s">Følsomhet <input type="range" id="thr" min="150" max="250" value="215"></label>
+<button class="btn ghost" id="flip">Bytt kamera</button>
+</div>
+<div class="tip"><strong>Tips:</strong> Mange iPhoner har et sterkt IR-filter på kameraet bak. Prøv kameraet foran (selfie) hvis du ikke ser noe. Det er lettest å se i et mørkt rom.</div>
+</section>
+
+<section id="lyd">
+<div class="screen">
+<canvas id="spec"></canvas>
+<div class="read" id="hz"></div>
+<div class="idle" id="lydidle"><b>Se lyden i rommet</b><span>Øverst ser du selve lydbølgen. Under ruller et «fossefall»: lave toner til venstre, lyse toner til høyre. Prøv å plystre!</span><button class="btn" id="lydstart">Start mikrofon</button></div>
+</div>
+<div class="tip"><strong>Slik leser du det:</strong> Akkurat sånn ser radiosignaler ut i en SDR-mottaker, bare at her er det lydbølger i lufta i stedet for radiobølger.</div>
+</section>
+
+<section id="mag">
+<div class="meterwrap">
+<div><span class="big" id="mt">–</span><span class="unit">µT</span></div>
+<div class="bar"><i id="mbar"></i></div>
+<div style="color:var(--mute);font-size:14px">Jordas magnetfelt er ca. 50 µT. Hold mobilen nær en magnet, høyttaler eller lader.</div>
+</div>
+<div class="screen" style="min-height:200px"><canvas id="mg"></canvas>
+<div class="idle" id="magidle"><b>Magnetfelt-måler</b><span id="magmsg">Bruker kompass-sensoren i telefonen.</span><button class="btn" id="magstart">Start måling</button></div>
+</div>
+<div class="tip"><strong>Bare Android (Chrome):</strong> Åpne <strong>chrome://flags</strong>, søk etter <strong>Generic Sensor Extra Classes</strong>, sett den til Enabled og start Chrome på nytt. iPhone slipper ikke nettsider til denne sensoren.</div>
+</section>
+
+</main>
+<script>
+{
+const $=id=>document.getElementById(id);
+const tabs=[...document.querySelectorAll('nav button')];
+let stopAll=()=>{};
+tabs.forEach(b=>b.onclick=()=>{
+  tabs.forEach(x=>x.setAttribute('aria-selected',x===b));
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.id===b.dataset.t));
+  fit();
+});
+
+function size(c){const r=c.getBoundingClientRect(),d=Math.min(devicePixelRatio||1,2);const w=Math.max(1,Math.round(r.width*d)),h=Math.max(1,Math.round(r.height*d));if(c.width!==w||c.height!==h){c.width=w;c.height=h}return[w,h]}
+function fit(){['irc','spec','mg'].forEach(id=>size($(id)))}
+addEventListener('resize',fit);
+
+/* infrarødt */
+const v=$('v'),irc=$('irc'),ix=irc.getContext('2d',{willReadFrequently:true});
+let facing='environment',irStream=null,irRaf=0;
+const work=document.createElement('canvas'),wx=work.getContext('2d',{willReadFrequently:true});
+async function irStart(){
+  try{
+    if(irStream)irStream.getTracks().forEach(t=>t.stop());
+    irStream=await navigator.mediaDevices.getUserMedia({video:{facingMode:facing,width:{ideal:1280}},audio:false});
+    v.srcObject=irStream;await v.play();$('iridle').style.display='none';
+    cancelAnimationFrame(irRaf);irLoop();
+  }catch(e){$('iridle').innerHTML='<b class="err">Fikk ikke tilgang til kameraet</b><span>Gi siden lov til å bruke kameraet i nettleserens innstillinger, og last siden på nytt.</span>'}
+}
+function irLoop(){
+  const[W,H]=size(irc);
+  const vw=v.videoWidth,vh=v.videoHeight;
+  if(vw){
+    const sw=Math.round(W/3),sh=Math.round(H/3);work.width=sw;work.height=sh;
+    const sc=Math.max(sw/vw,sh/vh),dw=vw*sc,dh=vh*sc;
+    wx.drawImage(v,(sw-dw)/2,(sh-dh)/2,dw,dh);
+    const img=wx.getImageData(0,0,sw,sh),p=img.data,t=+$('thr').value;
+    for(let i=0;i<p.length;i+=4){
+      const r=p[i],g=p[i+1],b=p[i+2],l=.3*r+.59*g+.11*b;
+      const purple=(b>g+15&&r>g+5)?40:0;
+      if(l+purple>t){p[i]=255;p[i+1]=61+Math.min(150,(l-t)*3);p[i+2]=240}
+      else{const d=l*.35;p[i]=d;p[i+1]=d;p[i+2]=d*1.15}
+    }
+    wx.putImageData(img,0,0);
+    ix.imageSmoothingEnabled=true;ix.drawImage(work,0,0,W,H);
+  }
+  irRaf=requestAnimationFrame(irLoop);
+}
+$('irstart').onclick=irStart;
+$('flip').onclick=()=>{facing=facing==='environment'?'user':'environment';if(irStream)irStart()};
+
+/* lyd */
+const sp=$('spec'),sx=sp.getContext('2d');
+let ac=null,an=null,lydRaf=0;
+async function lydStart(){
+  try{
+    const s=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+    ac=new (window.AudioContext||window.webkitAudioContext)();await ac.resume();
+    an=ac.createAnalyser();an.fftSize=2048;an.smoothingTimeConstant=.2;
+    ac.createMediaStreamSource(s).connect(an);
+    $('lydidle').style.display='none';
+    const[W,H]=size(sp);sx.fillStyle='#000';sx.fillRect(0,0,W,H);
+    lydLoop();
+  }catch(e){$('lydidle').innerHTML='<b class="err">Fikk ikke tilgang til mikrofonen</b><span>Gi siden lov til å bruke mikrofonen og last siden på nytt.</span>'}
+}
+function heat(x){x=Math.max(0,Math.min(1,x));const r=Math.min(255,x*3*255),g=Math.max(0,Math.min(255,(x*3-1)*255)),b=x<.33?x*3*160:Math.max(0,Math.min(255,(x*3-2)*255));return`rgb(${r|0},${g|0},${b|0})`}
+function lydLoop(){
+  const[W,H]=size(sp),wave=Math.round(H*.28),d=Math.min(devicePixelRatio||1,2);
+  const f=new Uint8Array(an.frequencyBinCount);an.getByteFrequencyData(f);
+  const tdat=new Uint8Array(an.fftSize);an.getByteTimeDomainData(tdat);
+  const step=Math.max(1,Math.round(2*d));
+  sx.drawImage(sp,0,wave+step,W,H-wave-step,0,wave+2*step,W,H-wave-step);
+  const bins=Math.floor(f.length*.45),bw=W/bins;
+  let mx=0,mi=0;
+  for(let i=0;i<bins;i++){const val=f[i]/255;if(f[i]>mx){mx=f[i];mi=i}sx.fillStyle=heat(val*val*1.3);sx.fillRect(i*bw,wave+step,bw+1,step)}
+  sx.fillStyle='#05080c';sx.fillRect(0,0,W,wave);
+  sx.strokeStyle='#3ad6c5';sx.lineWidth=2*d;sx.beginPath();
+  for(let i=0;i<tdat.length;i++){const x=i/tdat.length*W,y=wave/2+(tdat[i]-128)/128*wave*.9;i?sx.lineTo(x,y):sx.moveTo(x,y)}
+  sx.stroke();
+  sx.fillStyle='#243040';sx.fillRect(0,wave,W,step);
+  $('hz').textContent=mx>90?`Sterkeste tone: ${Math.round(mi*ac.sampleRate/an.fftSize)} Hz`:'';
+  lydRaf=requestAnimationFrame(lydLoop);
+}
+$('lydstart').onclick=lydStart;
+
+/* magnetfelt */
+const mg=$('mg'),mx2=mg.getContext('2d'),hist=[];
+function magDraw(){
+  const[W,H]=size(mg),d=Math.min(devicePixelRatio||1,2);
+  mx2.fillStyle='#05080c';mx2.fillRect(0,0,W,H);
+  const top=Math.max(200,...hist);
+  mx2.strokeStyle='#243040';mx2.lineWidth=d;
+  const y50=H-50/top*H;mx2.setLineDash([6*d,6*d]);mx2.beginPath();mx2.moveTo(0,y50);mx2.lineTo(W,y50);mx2.stroke();mx2.setLineDash([]);
+  mx2.fillStyle='#8a99ab';mx2.font=`${12*d}px system-ui`;mx2.fillText('Jordas felt',8*d,y50-6*d);
+  mx2.strokeStyle='#ffc531';mx2.lineWidth=2.5*d;mx2.beginPath();
+  hist.forEach((val,i)=>{const x=i/(300-1)*W,y=H-val/top*H;i?mx2.lineTo(x,y):mx2.moveTo(x,y)});mx2.stroke();
+}
+function magStart(){
+  if(!('Magnetometer' in window)){
+    $('magmsg').innerHTML='<span class="err">Denne telefonen eller nettleseren gir ikke tilgang til magnetsensoren.</span> Se tipset under for Android.';
+    return;
+  }
+  try{
+    const m=new Magnetometer({frequency:30});
+    m.addEventListener('reading',()=>{
+      const t=Math.hypot(m.x,m.y,m.z);
+      hist.push(t);if(hist.length>300)hist.shift();
+      $('mt').textContent=t.toFixed(0);
+      $('mbar').style.width=Math.min(100,t/300*100)+'%';
+      magDraw();
+    });
+    m.addEventListener('error',e=>{$('magidle').style.display='flex';$('magmsg').innerHTML='<span class="err">'+(e.error&&e.error.name==='NotAllowedError'?'Sensoren ble nektet. Gi tillatelse i nettleseren.':'Sensoren er ikke tilgjengelig.')+'</span>'});
+    m.start();$('magidle').style.display='none';
+  }catch(e){$('magmsg').innerHTML='<span class="err">Klarte ikke å starte sensoren.</span>'}
+}
+$('magstart').onclick=magStart;
+fit();
+}
+</script>
+</body>
+</html>
